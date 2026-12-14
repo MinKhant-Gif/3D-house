@@ -234,8 +234,21 @@
           }
           faces.push(...createBox(-2, wy, zStart - 2.75, 0.4, wh, 5.5, pal.wall));
           faces.push(...createBox(2, wy, zStart - 2.75, 0.4, wh, 5.5, pal.wall));
-          faces.push(...createBox(-7.5, by + 1.1, zCenter - 0.5, 3, 1.2, 5.5, pal.bed));
-          faces.push(...createBox(7.5, by + 1.1, zCenter - 0.5, 3, 1.2, 5.5, pal.bed));
+          // အခန်းတစ်ခန်းစီအတွက် အိပ်ရာဘောင်၊ မွေ့ရာ၊ စောင်နှင့် ခေါင်းအုံး
+          for (const bedX of [-7.5, 7.5]) {
+            faces.push(...createBox(bedX, by + 0.72, zCenter - 0.5, 3.25, 0.42, 5.8, {
+              top: '#475569', bottom: '#1e293b', front: '#334155', side: '#293548'
+            }));
+            faces.push(...createBox(bedX, by + 1.04, zCenter - 0.5, 2.95, 0.28, 5.5, {
+              top: '#f8fafc', bottom: '#cbd5e1', front: '#e2e8f0', side: '#cbd5e1'
+            }));
+            faces.push(...createBox(bedX, by + 1.22, zCenter - 1.25, 2.78, 0.12, 2.65, {
+              top: '#38bdf8', bottom: '#0284c7', front: '#0ea5e9', side: '#0284c7'
+            }));
+            faces.push(...createBox(bedX, by + 1.24, zCenter + 1.55, 2.25, 0.14, 0.95, {
+              top: '#ffffff', bottom: '#cbd5e1', front: '#f1f5f9', side: '#e2e8f0'
+            }));
+          }
         }
 
         faces.push(...createBox(-6, wy, -15, 8, wh, 0.5, pal.wall));
