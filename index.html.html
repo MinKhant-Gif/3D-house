@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D Building 360° View (20x60 - 3 Floors - 30 Rooms)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      background: #0f172a;
+      color: #fff;
+      touch-action: none;
+    }
+    canvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+    .ui-panel {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      background: rgba(15, 23, 42, 0.9);
+      padding: 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      max-width: 320px;
+      z-index: 10;
+    }
+    h1 { font-size: 16px; margin-bottom: 6px; color: #38bdf8; }
+    p { font-size: 12px; color: #cbd5e1; line-height: 1.5; margin-bottom: 12px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    button {
+      background: #334155;
+      color: #fff;
+      border: 1px solid #475569;
+      padding: 7px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button:hover { background: #475569; }
+    button.active { background: #0284c7; border-color: #38bdf8; font-weight: bold; }
+    .legend {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      font-size: 11px;
+      border-top: 1px solid rgba(255,255,255,0.1);
+      padding-top: 10px;
+    }
+    .legend-item { display: flex; align-items: center; gap: 6px; }
+    .color-box { width: 12px; height: 12px; border-radius: 3px; }
+    .hint {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.85);
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 12px;
+      color: #e2e8f0;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="ui-panel">
+    <h1>ပေ ၂၀ × ၆၀ (၃ ထပ် - ၃၀ ခန်း)</h1>
+    <p>တစ်ထပ်လျှင် ၁၀ ခန်း (၈'×၉')၊ အလယ်လမ်း ၄'၊ ဘုံရေချိုးကန်အကြီး နှင့် အိမ်သာ ၂ လုံးစီ ပါဝင်ပါသည်။</p>
+    
+    <div class="controls">
+      <button class="active" onclick="setFloorView('all', this)">၃ ထပ်လုံး</button>
+      <button onclick="setFloorView(1, this)">၁ ထပ်</button>
+      <button onclick="setFloorView(2, this)">၂ ထပ်</button>
+      <button onclick="setFloorView(3, this)">၃ ထပ်</button>
+      <button onclick="toggleExplode(this)">အထပ်ခွဲကြည့်ရန်</button>
+      <button onclick="toggleAutoRotate(this)">၃၆၀° အလိုအလျောက်လှည့်</button>
+      <button onclick="resetCamera()">မူလပုံစံ</button>
+    </div>
+
+    <div class="legend">
+      <div class="legend-item"><span class="color-box" style="background:#f8fafc;"></span>အခန်းနံရံ (၁၀ ခန်း)</div>
+      <div class="legend-item"><span class="color-box" style="background:#94a3b8;"></span>အလယ်လမ်း (၄ ပေ)</div>
+      <div class="legend-item"><span class="color-box" style="background:#38bdf8;"></span>ဘုံရေချိုးကန်ကြီး</div>
+      <div class="legend-item"><span class="color-box" style="background:#fbbf24;"></span>အိမ်သာ (၂ လုံး)</div>
+      <div class="legend-item"><span class="color-box" style="background:#f97316;"></span>လှေကားခွင်</div>
+    </div>
+  </div>
+
+  <div class="hint">🖱️ ၃၆၀° လှည့်ရန်: အပေါ်/အောက်/ဘေး ဖိဆွဲပါ | 🔍 ချဲ့/ချုံ့ရန်: Scroll</div>
+  <canvas id="scene"></canvas>
+
+  <script>
+    const canvas = document.getElementById('scene');
+    const ctx = canvas.getContext('2d');
+
+    let width = canvas.width = window.innerWidth;
+    let height = canvas.height = window.innerHeight;
+    window.addEventListener('resize', () => {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+    });
+
+    let rotY = -0.65;
+    let rotX = 0.55;
+    let zoom = 9.5;
+    let viewMode = 'all';
+    let isExploded = false;
+    let autoRotate = false;
+
+    let isDragging = false;
+    let lastX = 0, lastY = 0;
+    let lastTouchDist = 0;
+
+    canvas.addEventListener('mousedown', e => { isDragging = true; lastX = e.clientX; lastY = e.clientY; });
+    window.addEventListener('mouseup', () => isDragging = false);
+    window.addEventListener('mousemove', e => {
+      if (!isDragging) return;
+      rotY += (e.clientX - lastX) * 0.008;
+      rotX += (e.clientY - lastY) * 0.008;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      zoom *= e.deltaY > 0 ? 0.92 : 1.08;
+      zoom = Math.max(3, Math.min(28, zoom));
+    }, { passive: false });
+
+    canvas.addEventListener('touchstart', e => {
+      if (e.touches.length === 1) {
+        isDragging = true;
+        lastX = e.touches.item(0).clientX;
+        lastY = e.touches.item(0).clientY;
+      } else if (e.touches.length === 2) {
+        isDragging = false;
+        const dx = e.touches.item(0).clientX - e.touches.item(1).clientX;
+        const dy = e.touches.item(0).clientY - e.touches.item(1).clientY;
+        lastTouchDist = Math.hypot(dx, dy);
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchmove', e => {
+      e.preventDefault();
+      if (e.touches.length === 1 && isDragging) {
+        rotY += (e.touches.item(0).clientX - lastX) * 0.01;
+        rotX += (e.touches.item(0).clientY - lastY) * 0.01;
+        lastX = e.touches.item(0).clientX;
+        lastY = e.touches.item(0).clientY;
+      } else if (e.touches.length === 2) {
+        const dx = e.touches.item(0).clientX - e.touches.item(1).clientX;
+        const dy = e.touches.item(0).clientY - e.touches.item(1).clientY;
+        const dist = Math.hypot(dx, dy);
+        if (lastTouchDist > 0) {
+          zoom *= dist / lastTouchDist;
+          zoom = Math.max(3, Math.min(28, zoom));
+        }
+        lastTouchDist = dist;
+      }
+    }, { passive: false });
+
+    function pt(x, y, z) { return { x: x, y: y, z: z }; }
+
+    function createBox(x, y, z, w, h, d, colors) {
+      const hw = w / 2, hh = h / 2, hd = d / 2;
+      const p0 = pt(x - hw, y - hh, z - hd), p1 = pt(x + hw, y - hh, z - hd);
+      const p2 = pt(x + hw, y + hh, z - hd), p3 = pt(x - hw, y + hh, z - hd);
+      const p4 = pt(x - hw, y - hh, z + hd), p5 = pt(x + hw, y - hh, z + hd);
+      const p6 = pt(x + hw, y + hh, z + hd), p7 = pt(x - hw, y + hh, z + hd);
+      return [
+        { pts: [p3, p2, p6, p7], color: colors.top },
+        { pts: [p0, p1, p5, p4], color: colors.bottom || colors.side },
+        { pts: [p4, p5, p6, p7], color: colors.front },
+        { pts: [p0, p1, p2, p3], color: colors.front },
+        { pts: [p1, p5, p6, p2], color: colors.side },
+        { pts: [p0, p4, p7, p3], color: colors.side }
+      ];
+    }
+
+    const pal = {
+      slab:   { top: '#94a3b8', bottom: '#334155', front: '#64748b', side: '#475569' },
+      wall:   { top: '#ffffff', bottom: '#cbd5e1', front: '#e2e8f0', side: '#cbd5e1' },
+      bed:    { top: '#64748b', bottom: '#334155', front: '#475569', side: '#334155' },
+      tank:   { top: '#0284c7', bottom: '#075985', front: '#0369a1', side: '#075985' },
+      water:  { top: '#38bdf8', bottom: '#0284c7', front: '#0ea5e9', side: '#0284c7' },
+      toilet: { top: '#fbbf24', bottom: '#b45309', front: '#f59e0b', side: '#d97706' },
+      stair:  { top: '#fb923c', bottom: '#c2410c', front: '#f97316', side: '#ea580c' }
+    };
+
+    function generateBuilding() {
+      let faces = [];
+      const spacing = isExploded ? 17 : 9.5;
+      for (let f = 0; f < 3; f++) {
+        if (viewMode !== 'all' && viewMode !== (f + 1)) continue;
+        const by = f * spacing;
+        const wh = 6.0;
+        const wy = by + 0.5 + wh / 2;
+
+        faces.push(...createBox(0, by + 0.25, 0, 20, 0.5, 60, pal.slab));
+        faces.push(...createBox(-9.75, wy, 0, 0.5, wh, 60, pal.wall));
+        faces.push(...createBox(9.75, wy, 0, 0.5, wh, 60, pal.wall));
+        faces.push(...createBox(0, wy, -29.75, 20, wh, 0.5, pal.wall));
+        faces.push(...createBox(-6, wy, 29.75, 8, wh, 0.5, pal.wall));
+        faces.push(...createBox(6, wy, 29.75, 8, wh, 0.5, pal.wall));
+
+        for (let i = 0; i < 5; i++) {
+          const zStart = 30 - i * 9;
+          const zCenter = zStart - 4.5;
+          if (i > 0) {
+            faces.push(...createBox(-6, wy, zStart, 8, wh, 0.4, pal.wall));
+            faces.push(...createBox(6, wy, zStart, 8, wh, 0.4, pal.wall));
+          }
+          faces.push(...createBox(-2, wy, zStart - 2.75, 0.4, wh, 5.5, pal.wall));
+          faces.push(...createBox(2, wy, zStart - 2.75, 0.4, wh, 5.5, pal.wall));
+          faces.push(...createBox(-7.5, by + 1.1, zCenter - 0.5, 3, 1.2, 5.5, pal.bed));
+          faces.push(...createBox(7.5, by + 1.1, zCenter - 0.5, 3, 1.2, 5.5, pal.bed));
+        }
+
+        faces.push(...createBox(-6, wy, -15, 8, wh, 0.5, pal.wall));
+        faces.push(...createBox(6, wy, -15, 8, wh, 0.5, pal.wall));
+
+        for (let s = 0; s < 8; s++) {
+          const sh = (9.0 / 8) * (s + 1);
+          faces.push(...createBox(-6.2, by + 0.5 + sh / 2, -15.6 - s * 0.85, 5.5, sh, 0.85, pal.stair));
+        }
+
+        faces.push(...createBox(-6.25, wy, -23, 6.5, wh, 0.4, pal.wall));
+        faces.push(...createBox(-6.25, wy, -26.25, 0.4, wh, 6.5, pal.wall));
+        faces.push(...createBox(-8, by + 1.3, -27.5, 2.4, 1.6, 2.4, pal.toilet));
+        faces.push(...createBox(-4.5, by + 1.3, -27.5, 2.4, 1.6, 2.4, pal.toilet));
+
+        faces.push(...createBox(6, by + 2.1, -16, 7, 3.2, 0.5, pal.tank));
+        faces.push(...createBox(2.5, by + 2.1, -22.75, 0.5, 3.2, 13.5, pal.tank));
+        faces.push(...createBox(6, by + 1.8, -22.75, 6.5, 2.6, 13, pal.water));
+      }
+      return faces;
+    }
+
+    function project(p) {
+      const yOffset = viewMode === 'all' ? (isExploded ? 22 : 14) : ((viewMode - 1) * (isExploded ? 17 : 9.5) + 4);
+      const x = p.x, y = p.y - yOffset, z = p.z;
+      const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+      const x1 = x * cosY - z * sinY, z1 = x * sinY + z * cosY;
+      const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+      const y2 = y * cosX - z1 * sinX, z2 = y * sinX + z1 * cosX;
+      const scale = (450 / (95 + z2)) * (zoom / 6);
+      return { x: width / 2 + x1 * scale, y: height / 2 - y2 * scale, depth: z2 };
+    }
+
+    function render() {
+      if (autoRotate && !isDragging) {
+        rotY += 0.008;
+      }
+
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, width, height);
+      const faces = generateBuilding();
+      const projected = faces.map(f => {
+        const pPts = f.pts.map(project);
+        const depth = pPts.reduce((s, p) => s + p.depth, 0) / pPts.length;
+        return { pPts, color: f.color, depth };
+      });
+      projected.sort((a, b) => b.depth - a.depth);
+      for (const f of projected) {
+        ctx.beginPath();
+        f.pPts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+        ctx.closePath();
+        ctx.fillStyle = f.color;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+      }
+      requestAnimationFrame(render);
+    }
+
+    window.setFloorView = function(mode, btn) {
+      viewMode = mode;
+      document.querySelectorAll('.controls button').forEach(b => {
+        if (!b.textContent.includes('ခွဲ') && !b.textContent.includes('၃၆၀')) b.classList.remove('active');
+      });
+      btn.classList.add('active');
+    };
+
+    window.toggleExplode = function(btn) {
+      isExploded = !isExploded;
+      btn.classList.toggle('active', isExploded);
+    };
+
+    window.toggleAutoRotate = function(btn) {
+      autoRotate = !autoRotate;
+      btn.classList.toggle('active', autoRotate);
+    };
+
+    window.resetCamera = function() {
+      rotY = -0.65;
+      rotX = 0.55;
+      zoom = 9.5;
+    };
+
+    render();
+  </script>
+</body>
+</html>
